@@ -1,0 +1,50 @@
+name: dbt CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  dbt-parse:
+    name: Parse dbt models
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dbt
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: Write dbt profiles
+        # dbt parse only needs a well-formed profile: no BigQuery connection is made.
+        run: |
+          mkdir -p ~/.dbt
+          cat > ~/.dbt/profiles.yml << 'PROFILE'
+          dvf_paris:
+            target: dev
+            outputs:
+              dev:
+                type: bigquery
+                method: oauth
+                project: ci-placeholder
+                dataset: dvf_immobilier
+                location: EU
+                threads: 1
+          PROFILE
+
+      - name: Parse dbt models (validates Jinja and ref() without a warehouse)
+        run: dbt parse
